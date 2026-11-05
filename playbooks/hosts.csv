@@ -1,0 +1,4 @@
+name,gid,members
+tom1-tsand-org,1000,ansible,sudo,wheel
+tom2-tsand-org:x:1000:ansible,sudo,wheel
+tom3-tsand-org:x:1000:ansible,sudo,wheel

@@ -1,0 +1,46 @@
+---
+- name: Mount Remote /usr/share/home to Local /share/home
+  hosts: virt
+  become: true
+  
+  vars:
+    nfs_server_ip: "10.0.0.110"
+    nfs_remote_dir: "/usr/share/home"
+    nfs_local_mountpoint: "/share/home"
+    
+  tasks:
+    - name: Ensure NFS common packages are installed (Debian/Ubuntu)
+      ansible.builtin.apt:
+        name: nfs-common
+        state: present
+        update_cache: true
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure NFS utility packages are installed (RHEL/CentOS/Rocky)
+      ansible.builtin.dnf:
+        name: nfs-utils
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Check if the local mount directory path exists
+      ansible.builtin.stat:
+        path: "{{ nfs_local_mountpoint }}"
+      register: mount_dir_status
+
+    - name: Create local mount directory if it does not exist
+      ansible.builtin.file:
+        path: "{{ nfs_local_mountpoint }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when: not mount_dir_status.stat.exists
+
+    - name: Mount remote directory with quota options enabled
+      ansible.posix.mount:
+        src: "{{ nfs_server_ip }}:{{ nfs_remote_dir }}"
+        path: "{{ nfs_local_mountpoint }}"
+        fstype: nfs
+        opts: "rw,sync,hard,timeo=600,retrans=2,_netdev"
+        state: mounted
+

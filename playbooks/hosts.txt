@@ -1,0 +1,4 @@
+tom1-tsand-org:x:5000:ansible,sudo,wheel
+tom2-tsand-org:x:5001:ansible,sudo,wheel
+tom3-tsand-org:x:5002:ansible,sudo,wheel
+tom4-tsand-org:x:5003:ansible,sudo,wheel

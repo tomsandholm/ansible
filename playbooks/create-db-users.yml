@@ -1,0 +1,52 @@
+---
+- name: Fetch Users from MySQL and Create Linux Accounts
+  hosts: virt
+  gather_facts: false
+
+  vars:
+    # Database connection details
+    db_host: "10.0.0.44"
+    db_user: "root"
+    db_password: "theresa1"
+    db_name: "users"
+
+  tasks:
+    - name: Query user list from MySQL database
+      community.mysql.mysql_query:
+        login_host: "{{ db_host }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+        login_db: "{{ db_name }}"
+        query: "SELECT name, uid, gid, home, shell, public_key FROM users"
+      register: db_result
+      delegate_to: localhost
+      run_once: true
+
+    - name: Ensure primary group exists
+      ansible.builtin.group:
+        name: "{{ item.name | trim | replace(':', '') }}"
+        gid: "{{ item.gid }}"
+        state: present
+      loop: "{{ db_result.query_result[0] }}"
+      become: true
+
+    - name: Provision user accounts on remote systems
+      ansible.builtin.user:
+        name: "{{ item.name | trim | replace(':', '') }}"
+        shell: "{{ item.shell | default('/bin/bash') }}"
+        uid: "{{ item.uid }}"
+        group: "{{ item.name | trim | replace(':', '') }}"
+        home: "{{ item.home }}"
+        create_home: yes
+        state: present
+      loop: "{{ db_result.query_result[0] }}"
+      become: true
+
+    - name: Add SSH keys to authorized_keys file
+      ansible.posix.authorized_key:
+        user: "{{ item.name | trim | replace(':', '') }}:"
+        key: "{{ item.public_key }}"
+        state: present
+      loop: "{{ db_result.query_result[0] }}"
+      become: true
+

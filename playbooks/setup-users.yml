@@ -1,51 +1,57 @@
 ---
-- name: Provision users and assign to FQDN dashed group
-  hosts: all
+- name: Read CSV and Provision User Groups and Accounts on Virt Systems
+  hosts: virt:!localhost:!127.0.0.1
   become: true
-  tasks:
+  gather_facts: false
 
-    - name: Read users from CSV file
+  tasks:
+    - name: Read users from CSV file on the control node
       community.general.read_csv:
         path: users.csv
-      delegate_to: localhost
+        fieldnames:
+          - username
+          - uid
+          - gid
+          - email
+          - home_dir
+          - public_key
+          - hostname
+        delimiter: ','
       register: csv_users
+      delegate_to: localhost
+      become: false
       run_once: true
 
-    - name: Ensure the primary group exists
+    - name: Create primary user groups on targeted systems
       ansible.builtin.group:
-        name: "{{ item.username | trim }}"
-        gid: "{{ item.gid | trim }}"
+        name: "{{ item.username }}"
+        gid: "{{ item.gid | int }}"
         state: present
-      loop: "{{ csv_users.list }}"
-      when: item.hostname | trim | lower == inventory_hostname | trim | lower
+      loop: "{{ csv_users.list[1:] }}"
 
-    - name: Ensure the FQDN dashed group exists
+    - name: Create machine group
       ansible.builtin.group:
-        name: "{{ ansible_facts['fqdn'] | replace('.', '-') }}"
+        name: "{{ ansible_facts['fqdn'] | replace('.','-') }}"
         state: present
       run_once: false
 
-    - name: Create user accounts and assign to groups
+    - name: Create user accounts on targeted systems
       ansible.builtin.user:
-        name: "{{ item.username | trim }}"
-        uid: "{{ item.uid | trim }}"
-        group: "{{ item.username | trim }}"
-        groups: "{{ ansible_facts['fqdn'] | replace('.', '-') }}"
-        append: true
-        comment: "{{ item.email | trim }}"
-        home: "{{ item.home_dir | trim }}"
+        name: "{{ item.username }}"
+        uid: "{{ item.uid | int }}"
+        group: "{{ item.username }}"
+        comment: "{{ item.email }}"
+        home: "{{ item.home_dir }}"
         shell: /bin/bash
+        create_home: true
         state: present
-      loop: "{{ csv_users.list }}"
-      when: item.hostname | trim | lower == inventory_hostname | trim | lower
+      loop: "{{ csv_users.list[1:] }}"
 
-    - name: Set up authorized SSH key
-      ansible.posix.authorized_key:
-        user: "{{ item.username | trim }}"
+    - name: Deploy SSH public keys for all created users
+      ansible.builtin.authorized_key:
+        user: "{{ item.username }}"
         state: present
-        key: "{{ item.public_key | trim }}"
-      loop: "{{ csv_users.list }}"
-      when: 
-        - item.hostname | trim | lower == inventory_hostname | trim | lower
-        - item.public_key is defined and item.public_key | trim | length > 0
+        key: "{{ item.public_key }}"
+      loop: "{{ csv_users.list[1:] }}"
+      when: item.public_key | length > 0
 

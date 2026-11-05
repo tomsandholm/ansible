@@ -1,6 +1,6 @@
 ---
 - name: loop over users
-  hosts: all
+  hosts: virt
   become: true
   tasks:
     - name: delete user

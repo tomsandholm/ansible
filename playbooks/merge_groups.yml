@@ -1,0 +1,42 @@
+---
+- name: Collect, merge, and deploy /etc/group across all hosts
+  hosts: virt
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    - name: Read /etc/group from each remote host
+      ansible.builtin.slurp:
+        src: /etc/group
+      register: group_files
+      ignore_unreachable: yes
+      ignore_errors: yes
+
+    - name: Combine and deduplicate group entries safely
+      ansible.builtin.set_fact:
+        merged_group_content: |
+          {% set lines = [] %}
+          {% for host in groups['all'] %}
+            {% if hostvars[host]['group_files'] is defined and 'content' in hostvars[host]['group_files'] %}
+              {% set decoded = hostvars[host]['group_files']['content'] | b64decode %}
+              {% for line in decoded.splitlines() %}
+                {% if line | trim != '' %}
+                  {% if lines.append(line | regex_replace('\r', '')) %}{% endif %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+          {% endfor %}
+          {% for clean_line in lines | unique | sort %}
+          {{ clean_line }}
+          {% endfor %}
+      run_once: yes
+
+    - name: Distribute the merged /etc/group file to all remote hosts
+      ansible.builtin.copy:
+        content: "{{ hostvars[ansible_play_batch[0]]['merged_group_content'] }}"
+        dest: /etc/group.merged
+        owner: root
+        group: root
+        mode: '0644'
+        backup: yes
+

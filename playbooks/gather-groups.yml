@@ -1,0 +1,38 @@
+---
+- name: Gather /etc/group from all hosts and show differences
+  hosts: virt
+  gather_facts: true
+  vars:
+    backup_dir: "/tmp/ansible_group_files"
+    # Set a reference host to compare against (defaults to the first host in the batch)
+    reference_host: "{{ ansible_play_batch[0] }}"
+
+  tasks:
+    - name: Ensure local directory exists for fetched files
+      ansible.builtin.file:
+        path: "{{ backup_dir }}"
+        state: directory
+        mode: '0755'
+      delegate_to: localhost
+      run_once: true
+
+    - name: Fetch /etc/group from remote host
+      ansible.builtin.fetch:
+        src: /etc/group
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}_group"
+        flat: yes
+
+  post_tasks:
+    - name: Compare each host group file against the reference host
+      ansible.builtin.shell: |
+        diff -u "{{ backup_dir }}/{{ reference_host }}_group" "{{ backup_dir }}/{{ inventory_hostname }}_group" || true
+      delegate_to: localhost
+      register: group_diffs
+      changed_when: false
+
+    - name: Show differences for each host
+      ansible.builtin.debug:
+        msg:
+          - "=== Differences for {{ inventory_hostname }} compared to {{ reference_host }} ==="
+          - "{{ group_diffs.stdout_lines | default(['No differences or file empty']) }}"
+

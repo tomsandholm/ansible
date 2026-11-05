@@ -1,6 +1,6 @@
 ---
 - name: Provision all CSV user accounts on all systems
-  hosts: all
+  hosts: virt
   become: true
   tasks:
 
