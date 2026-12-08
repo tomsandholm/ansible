@@ -21,6 +21,7 @@
           - bridge-utils
           - virtinst
           - cpu-checker
+          - virt-manager
         state: present
 
     - name: Ensure libvirtd service is started and enabled
