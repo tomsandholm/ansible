@@ -1,0 +1,50 @@
+---
+- name: Install QEMU and KVM on Ubuntu 24.04
+  hosts: all
+  become: true
+  vars:
+    vm_user: "{{ ansible_user }}"
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install KVM, QEMU, libvirt, and virtualization tools
+      ansible.builtin.apt:
+        name:
+          - qemu-kvm
+          - qemu-system
+          - libvirt-daemon-system
+          - libvirt-clients
+          - bridge-utils
+          - virtinst
+          - cpu-checker
+        state: present
+
+    - name: Ensure libvirtd service is started and enabled
+      ansible.builtin.systemd:
+        name: libvirtd
+        state: started
+        enabled: true
+
+    - name: Add user to kvm and libvirt groups
+      ansible.builtin.user:
+        name: "{{ vm_user }}"
+        groups:
+          - kvm
+          - libvirt
+        append: true
+      when: vm_user is defined and vm_user != 'root'
+
+    - name: Check KVM virtualization support
+      ansible.builtin.command: kvm-ok
+      register: kvm_check
+      changed_when: false
+      failed_when: false
+
+    - name: Display KVM check output
+      ansible.builtin.debug:
+        msg: "{{ kvm_check.stdout_lines }}"
+
